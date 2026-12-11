@@ -42,6 +42,7 @@ chmod +x build.sh
 `--boot` runs the boot ROM. `--dmg` or `--gbc` forces the model.
 
 Saves go in a `saves` folder next to `roms`, so `roms/tetris.gb` saves to `saves/tetris.sav`.
+Very primitive at the moment. Will improve later
 
 ## Controls
 
