@@ -2,11 +2,6 @@ package karl2d_backend
 
 // karl2d implementation of the frontend Platform interface: window, rendering, keyboard and
 // audio output. Everything lives in State, which the caller owns.
-//
-// Audio: karl2d mixes at a fixed 44100 Hz on its own thread (on desktop) and has no "push raw
-// samples" stream. So the emulator's 48 kHz output is resampled here on the main thread, put in a
-// lock-free single-producer / single-consumer ring, and an effect on a dedicated audio bus copies
-// it into karl2d's mix on the mixer thread.
 
 import fe "../../frontend"
 import "core:math"
