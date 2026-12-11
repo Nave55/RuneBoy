@@ -4,8 +4,9 @@ A Game Boy and Game Boy Color emulator written in Odin. It plays DMG and GBC gam
 
 There's no UI yet. Two backends exist so far, raylib and karl2d. The frontend and backend are separate, so adding another one is not much work.
 
-### To use karl2d backend download the libary and put in vendor then 
-### uncomment out files in entry and in backend
+Requires the Odin programming language to compile - https://odin-lang.org/
+
+To use karl2d backend - download the libary at https://github.com/karl-zylinski/karl2d and put in vendor then uncomment out files in entry and in backend
 
 ## Building
 
@@ -76,5 +77,3 @@ src/
 ## Adding a backend
 
 Write a package that fills in the frontend's `Platform` struct (`video`, `audio`, `input`, `time`). Then add `src/entry/<name>/main.odin`, using the raylib one as a template, and build with `-a <name>`.
-
-Only import one backend per build. raylib and karl2d can't be compiled together on Windows because of a `ShowCursor` conflict.
