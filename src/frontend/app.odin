@@ -3,8 +3,8 @@ package frontend
 import emu "../emulator"
 import "core:fmt"
 
-// DO NOT TOUCH UNLESS YOU KNOW WHAT YOU ARE DOING
-// YOU SHOULD BE MODIFYING ONLY THE BACKEND
+// DO NOT ALTER UNLESS YOU KNOW WHAT YOU ARE DOING
+// YOU SHOULD ONLY BE MODIFYING THE BACKEND
 
 // Library-independent frontend: main loop, frame pacing, hotkeys, on-screen messages and audio
 // clock tracking. All platform work goes through the Platform interface (platform.odin).

@@ -2,7 +2,7 @@ package frontend
 
 import emu "../emulator"
 
-// DO NOT ALTHER THIS FILE UNLESS YOU KNOW WHAT YOU ARE DOING
+// DO NOT ALTER THIS FILE UNLESS YOU KNOW WHAT YOU ARE DOING
 // YOU SHOULD ONLY BE MODIFYING THE BACKEND
 
 // ---------------------------------------------------------------------------------------------
@@ -37,7 +37,7 @@ Video :: struct {
 
 // Where an audio backend gets samples from. `pull` fills `out` with interleaved stereo i16
 // samples (len(out) / 2 frames) and pads with silence if not enough are queued.
-// It is NOT thread safe: call it from the thread that runs the emulator, e.g. inside `update`.
+// It is NOT thread safe: call it from the thread that runs the emulator, e.g. inside update.
 Audio_Source :: struct {
 	data: rawptr,
 	pull: proc(data: rawptr, out: []i16),
