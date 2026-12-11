@@ -2,7 +2,7 @@ package frontend
 
 import emu "../emulator"
 
-// DO NOT ALTHER THIS FILE UNLESS YOU KNOW WHAT YOU ARE DOING
+// DO NOT ALTER THIS FILE UNLESS YOU KNOW WHAT YOU ARE DOING
 // YOU SHOULD ONLY BE MODIFYING THE BACKEND
 
 // ---------------------------------------------------------------------------------------------
