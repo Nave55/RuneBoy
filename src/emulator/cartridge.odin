@@ -39,18 +39,18 @@ Rtc :: struct {
 }
 
 Cartride :: struct {
-	rom_0:        [ROM_0_SIZE]u8, // Non-switchable / bank 0 ROM (0x0000-0x3FFF)
-	rom_x:        [ROM_X_SIZE]u8, // Switchable ROM bank 1 (0x4000-0x7FFF)
-	sram:         [SRAM_MAX]u8, // External cartridge RAM (all banks)
-	banks:        []u8, // Banks 2..N
-	header:       Header,
-	mbc_state:    MbcState,
-	mbc_type:     MbcType,
-	rtc:          Rtc,
-	has_rtc:      bool,
-	has_battery:  bool,
-	sram_dirty:   bool, // RAM or clock changed since the last save
-	save_loaded:  bool, // the .sav has been read; nothing is written before this
+	rom_0:       [ROM_0_SIZE]u8, // Non-switchable / bank 0 ROM (0x0000-0x3FFF)
+	rom_x:       [ROM_X_SIZE]u8, // Switchable ROM bank 1 (0x4000-0x7FFF)
+	sram:        [SRAM_MAX]u8, // External cartridge RAM (all banks)
+	banks:       []u8, // Banks 2..N
+	header:      Header,
+	mbc_state:   MbcState,
+	mbc_type:    MbcType,
+	rtc:         Rtc,
+	has_rtc:     bool,
+	has_battery: bool,
+	sram_dirty:  bool, // RAM or clock changed since the last save
+	save_loaded: bool, // the .sav has been read; nothing is written before this
 }
 
 Header :: struct {
@@ -413,7 +413,7 @@ _write_cartridge_ram :: proc(em: ^Emulator, addr: u16, val: u8) {
 	case .MBC1: if st.banking_mode == 1 do bank = int(st.ram_bank & 0x03)
 	case .MBC2: bank = 0
 	case .MBC3:
-		if st.ram_bank > 3 do return 
+		if st.ram_bank > 3 do return
 		bank = int(st.ram_bank)
 	case .MBC5: bank = int(st.ram_bank)
 	}
@@ -574,7 +574,7 @@ _load_rom_file :: proc(path: string, allocator: mem.Allocator) -> (data: []u8, s
 		os.exit(1)
 	}
 
-	
+
 	sep := strings.last_index_any(full, "/\\")
 	rom_dir := sep >= 0 ? full[:sep] : ""
 	name := full[sep + 1:]

@@ -14,7 +14,7 @@ Prefs :: struct {
 	bootrom:       bool, // run the DMG boot ROM (DMG model only)
 	dmg_theme:     int, // -1 = automatic
 	color_correct: bool, // CGB LCD color correction
-	print_header:  bool,
+	header:        bool,
 }
 
 Emulator :: struct {
@@ -92,7 +92,7 @@ emulator_init :: proc(allocator := context.allocator) -> ^Emulator {
 		bootrom       = opts.bootrom,
 		dmg_theme     = -1,
 		color_correct = true,
-		print_header  = true,
+		header        = opts.header,
 	}
 
 	_emulator_reset(em)
