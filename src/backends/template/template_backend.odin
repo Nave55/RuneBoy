@@ -5,7 +5,7 @@ package raylib_backend
 
 import fe "../../frontend"
 
-AUDIO_CHUNK_FRAMES :: 1024 // ~21 ms per stream buffer at 48 kHz 
+AUDIO_CHUNK_FRAMES :: 1024 // ~21 ms per stream buffer at 48 kHz
 // BACKGROUND_COLOR :: [4]u8{18, 18, 22, 255}
 
 State :: struct {

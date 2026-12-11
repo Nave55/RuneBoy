@@ -26,14 +26,18 @@ App :: struct {
 	osd_text:     string, // on screen display
 	osd_timer:    f64, // on screen display timer
 	title_buf:    [256]u8,
+	volume:       int, // 0..10, in 10% steps
+	osd_buf:      [32]u8, // formatted on-screen messages}
 }
 
 // Runs until the window closes. Returns false if the window could not be opened.
 run :: proc(em: ^emu.Emulator, p: ^Platform, print_header := false) -> bool {
 	if print_header do emu._read_header(em)
 	app: App
+	app.volume = 3
 
-	if !p.video->init(
+	if !p.video.init(
+		p.video.data,
 		_title(&app, em),
 		SCREEN_WIDTH * DEFAULT_SCALE,
 		SCREEN_HEIGHT * DEFAULT_SCALE,
@@ -52,30 +56,37 @@ run :: proc(em: ^emu.Emulator, p: ^Platform, print_header := false) -> bool {
 	_osd_show(&app, emu._emulator_mode_name(em))
 
 	last := p.time()
-	for !p.video->should_close() {
+	for !p.video.should_close(p.video.data) {
 		now := p.time()
 		dt := now - last
 		last = now
 
 		input: Input_State
-		p.input->poll(&input)
+		p.input.poll(p.input.data, &input)
 		_handle_actions(&app, em, p, input)
 		for down, button in input.buttons do emu._set_button(em, button, down)
 
 		for _ in 0 ..< _frames_to_run(&app, dt) do emu._emulator_run_frame(em)
 
 		if app.audio_ok {
-			p.audio->update(source)
+			p.audio.update(p.audio.data, source)
 			_track_audio_clock(em, p.audio.queue_target)
 		}
 
 		app.osd_timer = max(app.osd_timer - dt, 0)
-		p.video->draw(em.framebuffer[:], _osd(&app))
+		p.video.draw(p.video.data, em.framebuffer[:], _osd(&app))
 	}
 
-	if app.audio_ok && p.audio.shutdown != nil do p.audio->shutdown()
-	p.video->shutdown()
+	if app.audio_ok && p.audio.shutdown != nil do p.audio.shutdown(p.audio.data)
+	p.video.shutdown(p.video.data)
+	free_all(context.temp_allocator)
 	return true
+}
+
+_apply_volume :: proc(app: ^App, p: ^Platform) {
+	if app.audio_ok && p.audio.set_volume != nil {
+		p.audio.set_volume(p.audio.data, app.muted ? 0 : f32(app.volume) / 10)
+	}
 }
 
 _handle_actions :: proc(app: ^App, em: ^emu.Emulator, p: ^Platform, input: Input_State) {
@@ -83,9 +94,10 @@ _handle_actions :: proc(app: ^App, em: ^emu.Emulator, p: ^Platform, input: Input
 
 	if .Toggle_Model in input.pressed {
 		emu._emulator_toggle_model(em)
-		p.video->set_title(_title(app, em))
+		p.video.set_title(p.video.data, _title(app, em))
 		_osd_show(app, emu._emulator_mode_name(em))
 	}
+
 	if .Cycle_Palette in input.pressed {
 		emu._emulator_cycle_dmg_theme(em)
 		if em.cgb {
@@ -94,25 +106,35 @@ _handle_actions :: proc(app: ^App, em: ^emu.Emulator, p: ^Platform, input: Input
 			_osd_show(app, emu.DMG_THEMES[em.ppu.dmg_theme].name)
 		}
 	}
+
 	if .Toggle_Color_Correction in input.pressed {
 		emu._emulator_toggle_color_correction(em)
 		_osd_show(app, em.ppu.color_correct ? "Color correction on" : "Color correction off")
 	}
+
 	if .Reset in input.pressed {
 		emu._emulator_reset(em)
 		_osd_show(app, "Reset")
 	}
-	if .Toggle_Fullscreen in input.pressed do p.video->toggle_fullscreen()
+
+	if .Toggle_Fullscreen in input.pressed do p.video.toggle_fullscreen(p.video.data)
+
 	if .Pause in input.pressed {
 		app.paused = !app.paused
 		_osd_show(app, app.paused ? "Paused" : "Resumed")
 	}
+
 	if .Mute in input.pressed {
 		app.muted = !app.muted
-		if app.audio_ok && p.audio.set_volume != nil {
-			p.audio->set_volume(app.muted ? 0 : 1)
-		}
+		_apply_volume(app, p)
 		_osd_show(app, app.muted ? "Muted" : "Sound on")
+	}
+
+	if .Volume_Up in input.pressed || .Volume_Down in input.pressed {
+		app.volume = clamp(app.volume + (.Volume_Up in input.pressed ? 1 : -1), 0, 10)
+		app.muted = false
+		_apply_volume(app, p)
+		_osd_show(app, fmt.bprintf(app.osd_buf[:], "Volume %d%%", app.volume * 10))
 	}
 }
 

@@ -1,7 +1,77 @@
 # RuneBoy
 
-### Should support all gameboy / gbc games.
-### No ui yet. Will be working on it soon.
-### Only raylib as a backend so far. But with frontend / backend split it's easy to implement new ones.
+A Game Boy and Game Boy Color emulator written in Odin. It plays DMG and GBC games with sound, and keeps battery saves and the MBC3 clock in `.sav` files.
 
-### Will include instructions on how to add a backend.
+There's no UI yet. Two backends exist so far, raylib and karl2d. The frontend and backend are separate, so adding another one is not much work.
+
+## Building
+
+You need Odin on your `PATH`.
+
+Windows:
+
+```
+.\build.bat
+.\build.bat -d
+.\build.bat -a karl2d
+.\build.bat -d -a karl2d
+```
+
+`build.ps1` takes the same flags.
+
+Linux:
+
+```
+chmod +x build.sh
+./build.sh
+./build.sh -d -a karl2d
+```
+
+`-d` makes a debug build (`-o:none -debug`). Without it you get `-o:speed`. `-a <name>` picks the backend from `src/entry/<name>`, and the default is `raylib`. The output is `runeboy.exe`.
+
+## Running
+
+```
+.\runeboy.exe tetris.gb --boot --dmg
+```
+
+`--boot` runs the boot ROM. `--dmg` or `--gbc` forces the model.
+
+Saves go in a `saves` folder next to `roms`, so `roms/tetris.gb` saves to `saves/tetris.sav`.
+
+## Controls
+
+| Key | Action |
+| --- | ------ |
+| Arrow keys | D-pad |
+| Z, X | A, B |
+| Enter | Start |
+| Right Shift, Backspace | Select |
+| F1 | DMG / GBC |
+| F2 | Next palette |
+| F3 | Colour correction |
+| F5 | Reset |
+| F11 | Fullscreen |
+| P | Pause |
+| M | Mute |
+| Tab | Fast forward |
+
+## Layout
+
+```
+src/
+  emulator/     CPU, PPU, APU, cartridge, timers
+  frontend/     main loop, OSD, platform interface
+  backends/
+    raylib/
+    k2d/        vendored karl2d
+  entry/
+    raylib/     main.odin for the raylib build
+    karl2d/     main.odin for the karl2d build
+```
+
+## Adding a backend
+
+Write a package that fills in the frontend's `Platform` struct (`video`, `audio`, `input`, `time`). Then add `src/entry/<name>/main.odin`, using the raylib one as a template, and build with `-a <name>`.
+
+Only import one backend per build. raylib and karl2d can't be compiled together on Windows because of a `ShowCursor` conflict.

@@ -12,7 +12,6 @@
 *.sqlite
 *.suo
 *node_modules
-*.ps1
 logs
 roms/*.gb
 logger

@@ -146,6 +146,8 @@ _poll :: proc(data: rawptr, state: ^fe.Input_State) {
 	if rl.IsKeyPressed(.F11) do state.pressed += {.Toggle_Fullscreen}
 	if rl.IsKeyPressed(.P) do state.pressed += {.Pause}
 	if rl.IsKeyPressed(.M) do state.pressed += {.Mute}
+	if rl.IsKeyPressed(.EQUAL) do state.pressed += {.Volume_Up}
+	if rl.IsKeyPressed(.MINUS) do state.pressed += {.Volume_Down}
 	state.fast_forward = rl.IsKeyDown(.TAB)
 }
 
