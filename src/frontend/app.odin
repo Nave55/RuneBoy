@@ -31,8 +31,8 @@ App :: struct {
 }
 
 // Runs until the window closes. Returns false if the window could not be opened.
-run :: proc(em: ^emu.Emulator, p: ^Platform, print_header := false) -> bool {
-	if print_header do emu._read_header(em)
+run :: proc(em: ^emu.Emulator, p: ^Platform) -> bool {
+	if em.prefs.print_header == true do emu._read_header(em)
 	app: App
 	app.volume = 3
 

@@ -14,6 +14,7 @@ Prefs :: struct {
 	bootrom:       bool, // run the DMG boot ROM (DMG model only)
 	dmg_theme:     int, // -1 = automatic
 	color_correct: bool, // CGB LCD color correction
+	print_header:  bool,
 }
 
 Emulator :: struct {
@@ -46,6 +47,7 @@ Options :: struct {
 	model:        Model,
 	model_forced: bool,
 	bootrom:      bool,
+	header:       bool,
 }
 
 // The rom is looked up as given first, then inside "roms/".
@@ -59,13 +61,14 @@ _parse_options :: proc() -> (opts: Options, ok: bool) {
 			opts.model = .CGB
 			opts.model_forced = true
 		case "--boot": opts.bootrom = true
+		case "--header": opts.header = true
 		case: if opts.rom_path == "" do opts.rom_path = arg
 		}
 	}
 	return opts, opts.rom_path != ""
 }
 
-emulator_init :: proc(bootrom := false, allocator := context.allocator) -> ^Emulator {
+emulator_init :: proc(allocator := context.allocator) -> ^Emulator {
 	opts, ok := _parse_options()
 	if !ok {
 		fmt.eprintln("usage: gameboy [--dmg | --gbc] [--boot] <rom file>")
@@ -86,9 +89,10 @@ emulator_init :: proc(bootrom := false, allocator := context.allocator) -> ^Emul
 	em.rom_data = data
 	em.prefs = Prefs {
 		model         = model,
-		bootrom       = bootrom || opts.bootrom,
+		bootrom       = opts.bootrom,
 		dmg_theme     = -1,
 		color_correct = true,
+		print_header  = true,
 	}
 
 	_emulator_reset(em)

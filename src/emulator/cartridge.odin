@@ -39,18 +39,18 @@ Rtc :: struct {
 }
 
 Cartride :: struct {
-	rom_0:       [ROM_0_SIZE]u8, // Non-switchable / bank 0 ROM (0x0000-0x3FFF)
-	rom_x:       [ROM_X_SIZE]u8, // Switchable ROM bank 1 (0x4000-0x7FFF)
-	sram:        [SRAM_MAX]u8, // External cartridge RAM (all banks)
-	banks:       []u8, // Banks 2..N
-	header:      Header,
-	mbc_state:   MbcState,
-	mbc_type:    MbcType,
-	rtc:         Rtc,
-	has_rtc:     bool,
-	has_battery: bool,
-	sram_dirty:  bool, // RAM or clock changed since the last save
-	save_loaded: bool, // the .sav has been read; nothing is written before this
+	rom_0:        [ROM_0_SIZE]u8, // Non-switchable / bank 0 ROM (0x0000-0x3FFF)
+	rom_x:        [ROM_X_SIZE]u8, // Switchable ROM bank 1 (0x4000-0x7FFF)
+	sram:         [SRAM_MAX]u8, // External cartridge RAM (all banks)
+	banks:        []u8, // Banks 2..N
+	header:       Header,
+	mbc_state:    MbcState,
+	mbc_type:     MbcType,
+	rtc:          Rtc,
+	has_rtc:      bool,
+	has_battery:  bool,
+	sram_dirty:   bool, // RAM or clock changed since the last save
+	save_loaded:  bool, // the .sav has been read; nothing is written before this
 }
 
 Header :: struct {
