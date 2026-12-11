@@ -411,9 +411,9 @@ _write_cartridge_ram :: proc(em: ^Emulator, addr: u16, val: u8) {
 	switch cart.mbc_type {
 	case .NONE: bank = 0
 	case .MBC1: if st.banking_mode == 1 do bank = int(st.ram_bank & 0x03)
-	case .MBC2: bank = 0 // MBC2's 512-byte RAM is handled above.
+	case .MBC2: bank = 0
 	case .MBC3:
-		if st.ram_bank > 3 do return // RTC registers are not implemented.
+		if st.ram_bank > 3 do return 
 		bank = int(st.ram_bank)
 	case .MBC5: bank = int(st.ram_bank)
 	}
@@ -574,13 +574,13 @@ _load_rom_file :: proc(path: string, allocator: mem.Allocator) -> (data: []u8, s
 		os.exit(1)
 	}
 
-	// split "<parent>/<rom dir>/<name>.<ext>"
+	
 	sep := strings.last_index_any(full, "/\\")
 	rom_dir := sep >= 0 ? full[:sep] : ""
 	name := full[sep + 1:]
 	if dot := strings.last_index_byte(name, '.'); dot > 0 do name = name[:dot]
 
-	parent := "" // keeps its trailing separator; empty means the working directory
+	parent := ""
 	if p := strings.last_index_any(rom_dir, "/\\"); p >= 0 do parent = rom_dir[:p + 1]
 
 	save_path = strings.concatenate({parent, "saves/", name, ".sav"}, allocator)
@@ -638,8 +638,8 @@ _save_ram_size :: proc(cart: ^Cartride) -> int {
 	return _cartridge_ram_capacity(cart)
 }
 
-// Writes cartridge RAM (and the clock, for MBC3+TIMER) to the .sav in the saves folder.
-// Layout: RAM, then for RTC carts 48 bytes in the BGB / VBA-M format, so saves move between emulators.
+
+// Layout: RAM, then for RTC carts 48 bytes in the BGB / VBA-M format.
 cartridge_save :: proc(em: ^Emulator) {
 	cart := &em.cartridge
 	if !cart.save_loaded || !cart.has_battery || em.save_path == "" do return

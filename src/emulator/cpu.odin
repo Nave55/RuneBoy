@@ -395,7 +395,7 @@ _cpu_interrupt :: proc(em: ^Emulator) {
 
 	r.sp -= 1
 	_cpu_write8(em, r.sp, u8(r.pc >> 8))
-	// the vector is chosen *after* the high byte is pushed: if that push overwrote IE and
+	// the vector is chosen after the high byte is pushed: if that push overwrote IE and
 	// cancelled the interrupt, execution continues at 0x0000
 	vector := _highest_priority_interrupt(em.interrupt_request, em.interrupt_enable)
 	r.sp -= 1
