@@ -4,6 +4,9 @@ A Game Boy and Game Boy Color emulator written in Odin. It plays DMG and GBC gam
 
 There's no UI yet. Two backends exist so far, raylib and karl2d. The frontend and backend are separate, so adding another one is not much work.
 
+### To use karl2d backend download the libary and put in vendor then 
+### uncomment out files in entry and in backend
+
 ## Building
 
 You need Odin on your `PATH`.
