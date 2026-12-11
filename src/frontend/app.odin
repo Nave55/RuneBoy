@@ -3,6 +3,9 @@ package frontend
 import emu "../emulator"
 import "core:fmt"
 
+// DO NOT TOUCH UNLESS YOU KNOW WHAT YOU ARE DOING
+// YOU SHOULD BE MODIFYING ONLY THE BACKEND
+
 // Library-independent frontend: main loop, frame pacing, hotkeys, on-screen messages and audio
 // clock tracking. All platform work goes through the Platform interface (platform.odin).
 
@@ -20,8 +23,8 @@ App :: struct {
 	fast_forward: bool,
 	audio_ok:     bool,
 	time_acc:     f64, // frame pacing accumulator
-	osd_text:     string,
-	osd_timer:    f64,
+	osd_text:     string, // on screen display
+	osd_timer:    f64, // on screen display timer
 	title_buf:    [256]u8,
 }
 
@@ -30,8 +33,7 @@ run :: proc(em: ^emu.Emulator, p: ^Platform, print_header := false) -> bool {
 	if print_header do emu._read_header(em)
 	app: App
 
-	if !p.video.init(
-		p.video.data,
+	if !p.video->init(
 		_title(&app, em),
 		SCREEN_WIDTH * DEFAULT_SCALE,
 		SCREEN_HEIGHT * DEFAULT_SCALE,
@@ -50,29 +52,29 @@ run :: proc(em: ^emu.Emulator, p: ^Platform, print_header := false) -> bool {
 	_osd_show(&app, emu._emulator_mode_name(em))
 
 	last := p.time()
-	for !p.video.should_close(p.video.data) {
+	for !p.video->should_close() {
 		now := p.time()
 		dt := now - last
 		last = now
 
 		input: Input_State
-		p.input.poll(p.input.data, &input)
+		p.input->poll(&input)
 		_handle_actions(&app, em, p, input)
 		for down, button in input.buttons do emu._set_button(em, button, down)
 
 		for _ in 0 ..< _frames_to_run(&app, dt) do emu._emulator_run_frame(em)
 
 		if app.audio_ok {
-			p.audio.update(p.audio.data, source)
+			p.audio->update(source)
 			_track_audio_clock(em, p.audio.queue_target)
 		}
 
 		app.osd_timer = max(app.osd_timer - dt, 0)
-		p.video.present(p.video.data, em.framebuffer[:], _osd(&app))
+		p.video->draw(em.framebuffer[:], _osd(&app))
 	}
 
-	if app.audio_ok && p.audio.shutdown != nil do p.audio.shutdown(p.audio.data)
-	p.video.shutdown(p.video.data)
+	if app.audio_ok && p.audio.shutdown != nil do p.audio->shutdown()
+	p.video->shutdown()
 	return true
 }
 
@@ -81,7 +83,7 @@ _handle_actions :: proc(app: ^App, em: ^emu.Emulator, p: ^Platform, input: Input
 
 	if .Toggle_Model in input.pressed {
 		emu._emulator_toggle_model(em)
-		p.video.set_title(p.video.data, _title(app, em))
+		p.video->set_title(_title(app, em))
 		_osd_show(app, emu._emulator_mode_name(em))
 	}
 	if .Cycle_Palette in input.pressed {
@@ -100,7 +102,7 @@ _handle_actions :: proc(app: ^App, em: ^emu.Emulator, p: ^Platform, input: Input
 		emu._emulator_reset(em)
 		_osd_show(app, "Reset")
 	}
-	if .Toggle_Fullscreen in input.pressed do p.video.toggle_fullscreen(p.video.data)
+	if .Toggle_Fullscreen in input.pressed do p.video->toggle_fullscreen()
 	if .Pause in input.pressed {
 		app.paused = !app.paused
 		_osd_show(app, app.paused ? "Paused" : "Resumed")
@@ -108,7 +110,7 @@ _handle_actions :: proc(app: ^App, em: ^emu.Emulator, p: ^Platform, input: Input
 	if .Mute in input.pressed {
 		app.muted = !app.muted
 		if app.audio_ok && p.audio.set_volume != nil {
-			p.audio.set_volume(p.audio.data, app.muted ? 0 : 1)
+			p.audio->set_volume(app.muted ? 0 : 1)
 		}
 		_osd_show(app, app.muted ? "Muted" : "Sound on")
 	}

@@ -4,7 +4,6 @@ package emulator
 Joypad :: struct {
 	select_buttons: bool, // bit 5
 	select_d_pad:   bool, // bit 4
-	start_or_down:  bool, // unused, kept so old code still compiles
 	select_or_up:   bool,
 	b_or_left:      bool,
 	a_or_right:     bool,

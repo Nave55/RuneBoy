@@ -27,6 +27,7 @@ Emulator :: struct {
 	using apu:        Apu,
 	prefs:            Prefs,
 	rom_data:         []u8,
+	save_path:        string,
 	paused:           bool,
 	cgb:              bool, // running in CGB mode (CGB hardware + CGB cartridge)
 	double_speed:     bool, // CGB KEY1 current speed
@@ -47,7 +48,6 @@ Options :: struct {
 	bootrom:      bool,
 }
 
-// Command line: <exe> [--dmg | --gbc] [--boot] <rom>
 // The rom is looked up as given first, then inside "roms/".
 _parse_options :: proc() -> (opts: Options, ok: bool) {
 	for arg in os.args[1:] {
@@ -65,14 +65,14 @@ _parse_options :: proc() -> (opts: Options, ok: bool) {
 	return opts, opts.rom_path != ""
 }
 
-emulator_init :: proc(bootrom: bool, allocator := context.allocator) -> ^Emulator {
+emulator_init :: proc(bootrom := false, allocator := context.allocator) -> ^Emulator {
 	opts, ok := _parse_options()
 	if !ok {
 		fmt.eprintln("usage: gameboy [--dmg | --gbc] [--boot] <rom file>")
 		os.exit(1)
 	}
 
-	data := _load_rom_file(opts.rom_path, allocator)
+	data, save_path := _load_rom_file(opts.rom_path, allocator)
 
 	model := opts.model
 	if !opts.model_forced {
@@ -82,6 +82,7 @@ emulator_init :: proc(bootrom: bool, allocator := context.allocator) -> ^Emulato
 	}
 
 	em := new(Emulator, allocator)
+	em.save_path = save_path
 	em.rom_data = data
 	em.prefs = Prefs {
 		model         = model,
@@ -94,16 +95,47 @@ emulator_init :: proc(bootrom: bool, allocator := context.allocator) -> ^Emulato
 	return em
 }
 
+// used when starting without a boot ROM to intialize the registers properly.
+_init_registers :: proc(self: ^Emulator) {
+	self.in_boot = false
+	r := &self.cpu.registers
+	r.pc = 0x0100
+	r.sp = 0xFFFE
+
+	switch {
+	case self.cgb:
+		// Game Boy Color running a color cartridge
+		r.a, r.b, r.c, r.d, r.e, r.h, r.l = 0x11, 0x00, 0x00, 0xFF, 0x56, 0x00, 0x0D
+		r.f = {true, false, false, false}
+	case self.prefs.model == .CGB:
+		// Game Boy Color running a monochrome cartridge (A = 0x11 identifies the GBC)
+		r.a, r.b, r.c, r.d, r.e, r.h, r.l = 0x11, 0x00, 0x00, 0x00, 0x08, 0x00, 0x7C
+		r.f = {true, false, false, false}
+	case:
+		// original Game Boy
+		r.a, r.b, r.c, r.d, r.e, r.h, r.l = 0x01, 0x00, 0x13, 0x00, 0xD8, 0x01, 0x4D
+		r.f = {true, false, true, true}
+		self.timer_counter = 0xABCC
+	}
+
+	_ppu_init_defaults(&self.ppu)
+	_apu_post_boot(self)
+}
+
 // Power-cycles the console with the currently loaded ROM and the current prefs.
 _emulator_reset :: proc(em: ^Emulator) {
+	cartridge_save(em)
 	data := em.rom_data
+	save_path := em.save_path
 	prefs := em.prefs
 
 	em^ = {}
 	em.rom_data = data
+	em.save_path = save_path
 	em.prefs = prefs
 
 	_cartridge_load_data(em, data)
+	_cartridge_load_save(em)
 
 	em.cgb = prefs.model == .CGB && (em.header.cgb & 0x80) != 0
 	em.ppu.cgb_mode = em.cgb
@@ -214,6 +246,7 @@ _emulator_step :: proc(em: ^Emulator, file: ^os.File = nil) -> u64 {
 		}
 	}
 
+
 	// CPU blocked by HDMA (stall ticks can trigger further H-Blank blocks)
 	for em.dma_stall > 0 {
 		stall := em.dma_stall
@@ -221,6 +254,7 @@ _emulator_step :: proc(em: ^Emulator, file: ^os.File = nil) -> u64 {
 		_tick(em, stall)
 	}
 
+	_rtc_step(&em.cartridge, em.step_elapsed)
 	em.clock.m = em.clock.t / 4
 	return em.step_elapsed
 }

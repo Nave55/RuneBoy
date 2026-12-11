@@ -2,7 +2,8 @@ package frontend
 
 import emu "../emulator"
 
-// ****** DO NOT ALTHER THIS FILE UNLESS YOU KNOW WHAT YOU ARE DOING ********
+// DO NOT ALTHER THIS FILE UNLESS YOU KNOW WHAT YOU ARE DOING
+// YOU SHOULD ONLY BE MODIFYING THE BACKEND
 
 // ---------------------------------------------------------------------------------------------
 // Platform interface
@@ -31,7 +32,7 @@ Video :: struct {
 	toggle_fullscreen: proc(data: rawptr),
 	// Show one frame. `framebuffer` is 160x144 RGBA8 (R in the low byte of each u32).
 	// `osd` is a short status message to overlay, or "" for none.
-	present:           proc(data: rawptr, framebuffer: []u32, osd: string),
+	draw:           proc(data: rawptr, framebuffer: []u32, osd: string),
 }
 
 // Where an audio backend gets samples from. `pull` fills `out` with interleaved stereo i16

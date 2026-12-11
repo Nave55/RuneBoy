@@ -6,6 +6,7 @@ import "core:mem"
 import "core:os"
 import sc "core:strconv"
 import "core:strings"
+import "core:time"
 
 MbcType :: enum {
 	NONE,
@@ -22,14 +23,34 @@ MbcState :: struct {
 	banking_mode: u8,
 }
 
+// MBC3 real-time clock. Register order matches the RAM bank numbers 0x08..0x0C:
+// seconds, minutes, hours, day low, day high (bit 0 = day bit 8, bit 6 = halt, bit 7 = day carry).
+RTC_REGS :: 5
+RTC_SAVE_SIZE :: 48 // BGB / VBA-M layout: 5 live u32, 5 latched u32, u64 unix time
+
+@(rodata)
+RTC_WRITE_MASK := [RTC_REGS]u8{0x3F, 0x3F, 0x1F, 0xFF, 0xC1}
+
+Rtc :: struct {
+	regs:       [RTC_REGS]u8, // the running clock
+	latched:    [RTC_REGS]u8, // what the game reads, copied from regs by the latch sequence
+	latch_prev: u8, // last value written to 0x6000-0x7FFF (latching needs 0x00 then 0x01)
+	sub:        u32, // T-cycles into the current second
+}
+
 Cartride :: struct {
-	rom_0:     [ROM_0_SIZE]u8, // Non-switchable / bank 0 ROM (0x0000-0x3FFF)
-	rom_x:     [ROM_X_SIZE]u8, // Switchable ROM bank 1 (0x4000-0x7FFF)
-	sram:      [SRAM_MAX]u8, // External cartridge RAM (all banks)
-	banks:     []u8, // Banks 2..N
-	header:    Header,
-	mbc_state: MbcState,
-	mbc_type:  MbcType,
+	rom_0:       [ROM_0_SIZE]u8, // Non-switchable / bank 0 ROM (0x0000-0x3FFF)
+	rom_x:       [ROM_X_SIZE]u8, // Switchable ROM bank 1 (0x4000-0x7FFF)
+	sram:        [SRAM_MAX]u8, // External cartridge RAM (all banks)
+	banks:       []u8, // Banks 2..N
+	header:      Header,
+	mbc_state:   MbcState,
+	mbc_type:    MbcType,
+	rtc:         Rtc,
+	has_rtc:     bool,
+	has_battery: bool,
+	sram_dirty:  bool, // RAM or clock changed since the last save
+	save_loaded: bool, // the .sav has been read; nothing is written before this
 }
 
 Header :: struct {
@@ -185,7 +206,8 @@ _read_bank :: proc(cart: ^Cartride, bank: int, offset: int) -> u8 {
 	return cart.banks[idx]
 }
 
-// Reads 0x0000-0x7FFF. rom_0/rom_x hold banks 0/1, `banks` holds banks 2..N.
+// ROM reads in the 0x0000-0x7FFF range.
+// Bank 0 lives in rom_0, bank 1 in rom_x, and all later banks are stored in banks.
 _read_rom :: proc(em: ^Emulator, addr: u16) -> u8 {
 	cart := &em.cartridge
 	st := &cart.mbc_state
@@ -235,7 +257,7 @@ _write_rom :: proc(em: ^Emulator, addr: u16, val: u8) {
 	case .NONE: return
 
 	case .MBC1: switch {
-			case addr >= 0x0000 && addr <= 0x1FFF: st.ram_enable = (val & 0x0F) == 0x0A
+			case addr >= 0x0000 && addr <= 0x1FFF: _set_ram_enable(em, (val & 0x0F) == 0x0A)
 			case addr >= 0x2000 && addr <= 0x3FFF:
 				low := u16(val & 0x1F)
 				if low == 0 do low = 1
@@ -248,7 +270,7 @@ _write_rom :: proc(em: ^Emulator, addr: u16, val: u8) {
 			}
 
 	case .MBC2: switch {
-			case addr <= 0x3FFF && (addr & 0x0100) == 0: st.ram_enable = (val & 0x0F) == 0x0A
+			case addr <= 0x3FFF && (addr & 0x0100) == 0: _set_ram_enable(em, (val & 0x0F) == 0x0A)
 			case addr <= 0x3FFF && (addr & 0x0100) != 0:
 				bank := u16(val & 0x0F)
 				if bank == 0 do bank = 1
@@ -256,16 +278,22 @@ _write_rom :: proc(em: ^Emulator, addr: u16, val: u8) {
 			}
 
 	case .MBC3: switch {
-			case addr >= 0x0000 && addr <= 0x1FFF: st.ram_enable = (val & 0x0F) == 0x0A
+			case addr >= 0x0000 && addr <= 0x1FFF: _set_ram_enable(em, (val & 0x0F) == 0x0A)
 			case addr >= 0x2000 && addr <= 0x3FFF:
 				bank := u16(val & 0x7F)
 				if bank == 0 do bank = 1
 				st.rom_bank = bank
 			case addr >= 0x4000 && addr <= 0x5FFF: st.ram_bank = val
+			case addr >= 0x6000 && addr <= 0x7FFF:
+				// latch: writing 0x00 then 0x01 copies the running clock into the readable registers
+				if cart.has_rtc && cart.rtc.latch_prev == 0x00 && val == 0x01 {
+					cart.rtc.latched = cart.rtc.regs
+				}
+				cart.rtc.latch_prev = val
 			}
 
 	case .MBC5: switch {
-			case addr >= 0x0000 && addr <= 0x1FFF: st.ram_enable = (val & 0x0F) == 0x0A
+			case addr >= 0x0000 && addr <= 0x1FFF: _set_ram_enable(em, (val & 0x0F) == 0x0A)
 			case addr >= 0x2000 && addr <= 0x2FFF: st.rom_bank = (st.rom_bank & 0x100) | u16(val)
 			case addr >= 0x3000 && addr <= 0x3FFF:
 				st.rom_bank = (st.rom_bank & 0x0FF) | (u16(val & 0x01) << 8)
@@ -312,6 +340,13 @@ _read_cartridge_ram :: proc(em: ^Emulator, addr: u16) -> u8 {
 	}
 
 	if cart.mbc_type != .NONE && !st.ram_enable do return 0xFF
+
+	// MBC3 banks 0x08-0x0C select the clock registers instead of RAM
+	if cart.mbc_type == .MBC3 && st.ram_bank >= 0x08 {
+		if !cart.has_rtc || st.ram_bank > 0x0C do return 0xFF
+		return cart.rtc.latched[st.ram_bank - 0x08]
+	}
+
 	if !_cartridge_has_ram(cart) do return 0xFF
 
 	ram_capacity := _cartridge_ram_capacity(cart)
@@ -347,11 +382,26 @@ _write_cartridge_ram :: proc(em: ^Emulator, addr: u16, val: u8) {
 	if cart.mbc_type == .MBC2 {
 		if !st.ram_enable do return
 		idx := (int(addr - 0xA000)) & 0x01FF
-		if idx < len(cart.sram) do cart.sram[idx] = val & 0x0F
+		if idx < len(cart.sram) {
+			cart.sram[idx] = val & 0x0F
+			cart.sram_dirty = true
+		}
 		return
 	}
 
 	if cart.mbc_type != .NONE && !st.ram_enable do return
+
+	if cart.mbc_type == .MBC3 && st.ram_bank >= 0x08 {
+		if !cart.has_rtc || st.ram_bank > 0x0C do return
+		i := st.ram_bank - 0x08
+		v := val & RTC_WRITE_MASK[i]
+		cart.rtc.regs[i] = v
+		cart.rtc.latched[i] = v // reads show the new value straight away
+		if i == 0 do cart.rtc.sub = 0 // writing seconds restarts the current second
+		cart.sram_dirty = true
+		return
+	}
+
 	if !_cartridge_has_ram(cart) do return
 
 	ram_capacity := _cartridge_ram_capacity(cart)
@@ -378,6 +428,7 @@ _write_cartridge_ram :: proc(em: ^Emulator, addr: u16, val: u8) {
 	idx := bank * bank_size + offset
 	if idx < 0 || idx >= ram_capacity do return
 	cart.sram[idx] = val
+	cart.sram_dirty = true
 }
 
 _get_title :: proc(self: ^Cartride) -> string {
@@ -496,16 +547,24 @@ _set_cart_type :: proc(self: ^Emulator) {
 	case 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E: cart.mbc_type = .MBC5
 	case: cart.mbc_type = .NONE
 	}
+
+	switch cart.header.cart_type {
+	case 0x03, 0x06, 0x09, 0x0F, 0x10, 0x13, 0x1B, 0x1E: cart.has_battery = true
+	}
+	cart.has_rtc = cart.header.cart_type == 0x0F || cart.header.cart_type == 0x10
 }
 
 // Reads a ROM from `path`, or from "roms/<path>" when `path` itself does not exist.
-_load_rom_file :: proc(path: string, allocator: mem.Allocator) -> []u8 {
+// Also returns the battery save path: a "saves" folder beside the ROM's folder, so
+// ".../roms/crystal.gbc" saves to ".../saves/crystal.sav".
+_load_rom_file :: proc(path: string, allocator: mem.Allocator) -> (data: []u8, save_path: string) {
 	runtime.DEFAULT_TEMP_ALLOCATOR_TEMP_GUARD()
 
 	full := path
 	if !os.exists(full) do full = fmt.tprintf("roms/%v", path)
 
-	data, err := os.read_entire_file_from_path(full, allocator)
+	err: os.Error
+	data, err = os.read_entire_file_from_path(full, allocator)
 	if err != nil {
 		fmt.eprintfln("failed to read rom '%v': %v", full, err)
 		os.exit(1)
@@ -514,7 +573,18 @@ _load_rom_file :: proc(path: string, allocator: mem.Allocator) -> []u8 {
 		fmt.eprintfln("'%v' is too small to be a Game Boy rom", full)
 		os.exit(1)
 	}
-	return data
+
+	// split "<parent>/<rom dir>/<name>.<ext>"
+	sep := strings.last_index_any(full, "/\\")
+	rom_dir := sep >= 0 ? full[:sep] : ""
+	name := full[sep + 1:]
+	if dot := strings.last_index_byte(name, '.'); dot > 0 do name = name[:dot]
+
+	parent := "" // keeps its trailing separator; empty means the working directory
+	if p := strings.last_index_any(rom_dir, "/\\"); p >= 0 do parent = rom_dir[:p + 1]
+
+	save_path = strings.concatenate({parent, "saves/", name, ".sav"}, allocator)
+	return
 }
 
 // Loads first 16KB into rom_0, next 16KB into rom_x, and remaining banks into `banks`.
@@ -549,4 +619,168 @@ _cartridge_load_data :: proc(self: ^Emulator, data: []u8) {
 		ram_enable   = false,
 		banking_mode = 0,
 	}
+}
+
+// battery saves
+
+// Games disable cartridge RAM once they finish writing to it, so that is when the .sav is written.
+_set_ram_enable :: proc(em: ^Emulator, enable: bool) {
+	cart := &em.cartridge
+	was := cart.mbc_state.ram_enable
+	cart.mbc_state.ram_enable = enable
+	if was && !enable && cart.sram_dirty do cartridge_save(em)
+}
+
+// Bytes of cartridge RAM that go in the .sav (MBC2's 512 x 4-bit RAM is stored as 512 bytes).
+_save_ram_size :: proc(cart: ^Cartride) -> int {
+	if cart.mbc_type == .MBC2 do return 0x200
+	if !_cartridge_has_ram(cart) do return 0
+	return _cartridge_ram_capacity(cart)
+}
+
+// Writes cartridge RAM (and the clock, for MBC3+TIMER) to the .sav in the saves folder.
+// Layout: RAM, then for RTC carts 48 bytes in the BGB / VBA-M format, so saves move between emulators.
+cartridge_save :: proc(em: ^Emulator) {
+	cart := &em.cartridge
+	if !cart.save_loaded || !cart.has_battery || em.save_path == "" do return
+
+	ram_len := _save_ram_size(cart)
+	size := ram_len + (cart.has_rtc ? RTC_SAVE_SIZE : 0)
+	if size == 0 do return
+
+	runtime.DEFAULT_TEMP_ALLOCATOR_TEMP_GUARD()
+	buf := make([]u8, size, context.temp_allocator)
+	copy(buf, cart.sram[:ram_len])
+
+	if cart.has_rtc {
+		out := buf[ram_len:]
+		for i in 0 ..< RTC_REGS {
+			_put_u32le(out[i * 4:], u32(cart.rtc.regs[i]))
+			_put_u32le(out[(RTC_REGS + i) * 4:], u32(cart.rtc.latched[i]))
+		}
+		now := u64(time.time_to_unix(time.now()))
+		_put_u32le(out[40:], u32(now))
+		_put_u32le(out[44:], u32(now >> 32))
+	}
+
+	// create the saves folder on the first save, so games without a battery never make one
+	if sep := strings.last_index_any(em.save_path, "/\\"); sep > 0 {
+		dir := em.save_path[:sep]
+		if !os.exists(dir) do _ = os.make_directory(dir)
+	}
+
+	if err := os.write_entire_file(em.save_path, buf); err != nil {
+		fmt.eprintfln("warning: could not write save '%v': %v", em.save_path, err)
+		return
+	}
+	cart.sram_dirty = false
+}
+
+// Loads the .sav, if there is one. Call after _cartridge_load_data.
+_cartridge_load_save :: proc(em: ^Emulator) {
+	cart := &em.cartridge
+	cart.save_loaded = true
+	if !cart.has_battery || em.save_path == "" || !os.exists(em.save_path) do return
+
+	runtime.DEFAULT_TEMP_ALLOCATOR_TEMP_GUARD()
+	data, err := os.read_entire_file_from_path(em.save_path, context.temp_allocator)
+	if err != nil {
+		fmt.eprintfln("warning: could not read save '%v': %v", em.save_path, err)
+		cart.save_loaded = false // never overwrite a save we could not read
+		return
+	}
+
+	ram_len := _save_ram_size(cart)
+	n := min(ram_len, len(data))
+	copy(cart.sram[:n], data[:n])
+	if cart.mbc_type == .MBC2 {
+		for &b in cart.sram[:n] do b &= 0x0F
+	}
+
+	// 48-byte clock block (64-bit time), or the older 44-byte one (32-bit time)
+	if cart.has_rtc && len(data) >= ram_len + 44 {
+		rtc := data[ram_len:]
+		for i in 0 ..< RTC_REGS {
+			cart.rtc.regs[i] = u8(_get_u32le(rtc[i * 4:])) & RTC_WRITE_MASK[i]
+			cart.rtc.latched[i] = u8(_get_u32le(rtc[(RTC_REGS + i) * 4:])) & RTC_WRITE_MASK[i]
+		}
+		saved := i64(_get_u32le(rtc[40:]))
+		if len(rtc) >= 48 do saved |= i64(_get_u32le(rtc[44:])) << 32
+		// the cartridge battery kept the clock running while the emulator was closed
+		_rtc_add_seconds(&cart.rtc, time.time_to_unix(time.now()) - saved)
+	}
+}
+
+_put_u32le :: proc(b: []u8, v: u32) {
+	b[0] = u8(v)
+	b[1] = u8(v >> 8)
+	b[2] = u8(v >> 16)
+	b[3] = u8(v >> 24)
+}
+
+_get_u32le :: proc(b: []u8) -> u32 {
+	return u32(b[0]) | u32(b[1]) << 8 | u32(b[2]) << 16 | u32(b[3]) << 24
+}
+
+// real-time clock
+
+// Advances the clock by `cycles` real-time T-cycles. Called from _tick.
+_rtc_step :: #force_inline proc(cart: ^Cartride, cycles: u64) {
+	if !cart.has_rtc || (cart.rtc.regs[4] & 0x40) != 0 do return
+	cart.rtc.sub += u32(cycles)
+	for cart.rtc.sub >= CPU_CLOCK_HZ {
+		cart.rtc.sub -= CPU_CLOCK_HZ
+		_rtc_tick_second(&cart.rtc)
+	}
+}
+
+// One second. Out-of-range values a game wrote keep counting up to the register's bit width and
+// wrap to 0 without carrying, as on the real chip.
+_rtc_tick_second :: proc(rtc: ^Rtc) {
+	r := &rtc.regs
+	r[0] = (r[0] + 1) & 0x3F
+	if r[0] != 60 do return
+	r[0] = 0
+	r[1] = (r[1] + 1) & 0x3F
+	if r[1] != 60 do return
+	r[1] = 0
+	r[2] = (r[2] + 1) & 0x1F
+	if r[2] != 24 do return
+	r[2] = 0
+	day := (u16(r[4] & 0x01) << 8 | u16(r[3])) + 1
+	if day > 0x1FF {
+		day = 0
+		r[4] |= 0x80 // day counter overflow; stays set until the game clears it
+	}
+	r[3] = u8(day)
+	r[4] = (r[4] & 0xFE) | u8(day >> 8)
+}
+
+// Advances the clock by `n` seconds at once (time spent with the emulator closed).
+_rtc_add_seconds :: proc(rtc: ^Rtc, n: i64) {
+	if n <= 0 || (rtc.regs[4] & 0x40) != 0 do return
+	r := &rtc.regs
+	left := n
+
+	// out-of-range values don't follow normal arithmetic: step them one second at a time
+	for left > 0 && (r[0] >= 60 || r[1] >= 60 || r[2] >= 24) {
+		_rtc_tick_second(rtc)
+		left -= 1
+	}
+	if left == 0 do return
+
+	day := i64(r[4] & 0x01) << 8 | i64(r[3])
+	total := i64(r[0]) + i64(r[1]) * 60 + i64(r[2]) * 3600 + day * 86400 + left
+	r[0] = u8(total % 60)
+	total /= 60
+	r[1] = u8(total % 60)
+	total /= 60
+	r[2] = u8(total % 24)
+	total /= 24
+	if total > 0x1FF {
+		r[4] |= 0x80
+		total %= 0x200
+	}
+	r[3] = u8(total & 0xFF)
+	r[4] = (r[4] & 0xFE) | u8(total >> 8)
 }

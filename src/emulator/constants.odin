@@ -91,3 +91,7 @@ TILE_MAP_1_END :: 0x9FFF
 // T-cycles per frame: 154 lines * 456
 CYCLES_PER_FRAME: u64 : 70_224
 MAX_CYLCES :: CYCLES_PER_FRAME // old name, kept for compatibility
+
+_bool_to_u8 :: #force_inline proc(val: bool) -> u8 {
+	return val ? 1 : 0
+}

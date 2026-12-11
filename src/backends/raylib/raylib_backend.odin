@@ -4,7 +4,6 @@ package raylib_backend
 // audio output. Everything lives in State, which the caller owns.
 
 import fe "../../frontend"
-import "core:fmt"
 import "core:math"
 import rl "vendor:raylib"
 
@@ -29,7 +28,7 @@ platform :: proc(state: ^State) -> fe.Platform {
 			should_close = _should_close,
 			set_title = _set_title,
 			toggle_fullscreen = _toggle_fullscreen,
-			present = _present,
+			draw = _draw,
 		},
 		audio = {
 			data = state,
@@ -57,6 +56,7 @@ _video_init :: proc(data: rawptr, title: string, width, height: int) -> bool {
 	rl.SetTraceLogLevel(.WARNING)
 	rl.SetConfigFlags({.WINDOW_RESIZABLE, .VSYNC_HINT})
 	rl.InitWindow(i32(width), i32(height), _cstr(s, title))
+	rl.SetExitKey(.KEY_NULL)
 	if !rl.IsWindowReady() do return false
 	rl.SetWindowMinSize(fe.SCREEN_WIDTH, fe.SCREEN_HEIGHT)
 	refresh := rl.GetMonitorRefreshRate(rl.GetCurrentMonitor())
@@ -64,7 +64,7 @@ _video_init :: proc(data: rawptr, title: string, width, height: int) -> bool {
 
 	img := rl.GenImageColor(fe.SCREEN_WIDTH, fe.SCREEN_HEIGHT, rl.BLACK)
 	s.texture = rl.LoadTextureFromImage(img)
-	rl.SetTextureFilter(s.texture, .POINT) // crisp pixels when scaling
+	rl.SetTextureFilter(s.texture, .POINT)
 	rl.UnloadImage(img)
 	return true
 }
@@ -89,7 +89,7 @@ _toggle_fullscreen :: proc(data: rawptr) {
 
 // Draws the framebuffer scaled to the window, keeping the aspect ratio. Integer scaling is used
 // whenever the window is at least 1x, so pixels stay perfectly square.
-_present :: proc(data: rawptr, framebuffer: []u32, osd: string) {
+_draw :: proc(data: rawptr, framebuffer: []u32, osd: string) {
 	s := (^State)(data)
 	rl.UpdateTexture(s.texture, raw_data(framebuffer))
 
@@ -139,7 +139,6 @@ _poll :: proc(data: rawptr, state: ^fe.Input_State) {
 	state.buttons[.LEFT] = rl.IsKeyDown(.LEFT)
 	state.buttons[.RIGHT] = rl.IsKeyDown(.RIGHT)
 
-	// F1 model, F2 palette, F3 colour correction, F5 reset, F11 fullscreen, P pause, M mute
 	if rl.IsKeyPressed(.F1) do state.pressed += {.Toggle_Model}
 	if rl.IsKeyPressed(.F2) do state.pressed += {.Cycle_Palette}
 	if rl.IsKeyPressed(.F3) do state.pressed += {.Toggle_Color_Correction}
