@@ -8,6 +8,8 @@ Requires the Odin programming language to compile - https://odin-lang.org/
 
 To use karl2d backend - download the libary at https://github.com/karl-zylinski/karl2d and put in vendor then uncomment out files in entry and in backend
 
+![GBC Game](images/gbc.png)
+
 ## Building
 
 You need Odin on your `PATH`.
@@ -78,3 +80,10 @@ src/
 ## Adding a backend
 
 Write a package that fills in the frontend's `Platform` struct (`video`, `audio`, `input`, `time`). Then add `src/entry/<name>/main.odin`, using the raylib one as a template, and build with `-a <name>`.
+
+## TODO
+
+1. Add ui
+2. Improve saving with snapshots and allow various save files
+3. Allow for key remapping
+4. Lots of others 
