@@ -85,4 +85,5 @@ Write a package that fills in the frontend's `Platform` struct (`video`, `audio`
 1. Add ui
 2. Improve saving with snapshots and allow various save files
 3. Allow for key remapping
-4. Lots of others 
+4. Android support???? Since Odin and Karl2d support it
+5. Lots of others 
