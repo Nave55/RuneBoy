@@ -31,7 +31,7 @@ chmod +x build.sh
 ./build.sh -d -a karl2d
 ```
 
-`-d` makes a debug build (`-o:none -debug`). Without it you get `-o:speed`. `-a <name>` picks the backend from `src/entry/<name>`, and the default is `raylib`. The output is `runeboy.exe`.
+`-d` makes a debug build (`-o:none -debug`). Without it you get `-o:speed`. `-a <name>` picks the backend from `src/entry/<name>`, and the default is `raylib`. This will produce a binary named `runeboy.*` in the project root.
 
 ## Running
 
