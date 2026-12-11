@@ -1,8 +1,10 @@
 # RuneBoy
 
-A Game Boy and Game Boy Color emulator written in Odin. It plays DMG and GBC games with sound, and keeps battery saves and the MBC3 clock in `.sav` files.
+A Game Boy and Game Boy Color emulator written in Odin. \
+It plays Game Boy and GBC games with sound, and keeps battery saves and the MBC3 clock in `.sav` files.
 
-There's no UI yet. Two backends exist so far, raylib and karl2d. The frontend and backend are separate, so adding another one is not much work.
+There's no UI yet. Two backends exist so far, raylib and karl2d. \
+The frontend and backend are separate, so adding another one is not much work.
 
 ![GBC Game](images/gbc.png)
 
