@@ -40,7 +40,7 @@ chmod +x build.sh
 .\runeboy.exe tetris.gb --boot --dmg --header
 ```
 
-`--boot` runs the boot ROM. `--dmg` or `--gbc` forces the model --header prints cartridge header info.
+`--boot` runs the boot ROM. `--dmg` or `--gbc` forces the model `--header` prints the cartridge header info.
 
 Saves go in a `saves` folder next to `roms`, so `roms/tetris.gb` saves to `saves/tetris.sav`.
 Very primitive at the moment. Will improve later
