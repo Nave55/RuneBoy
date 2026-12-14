@@ -145,6 +145,14 @@ _handle_actions :: proc(app: ^App, em: ^emu.Emulator, p: ^Platform, input: Input
 // 59.73 Hz, independent of the monitor's refresh rate.
 _frames_to_run :: proc(app: ^App, dt: f64) -> int {
 	if app.paused do return 0
+
+	// The loop runs at about the Game Boy's rate (raylib's SetTargetFPS(60)): one frame per loop.
+	// Following the clock exactly would now and then give 0 frames one loop and 2 the next.
+	if !app.fast_forward && abs(dt - FIXED_DT) < FIXED_DT * 0.15 {
+		app.time_acc = 0
+		return 1
+	}
+
 	if app.fast_forward do return FAST_FORWARD_FRAMES
 
 	app.time_acc += dt

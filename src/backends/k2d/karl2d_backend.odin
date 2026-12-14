@@ -65,7 +65,12 @@ package karl2d_backend
 
 // _video_init :: proc(data: rawptr, title: string, width, height: int) -> bool {
 // 	s := (^State)(data)
-// 	k2.init(width, height, title, {window_mode = .Windowed_Resizable})
+// k2.init(
+// 	width,
+// 	height,
+// 	title,
+// 	{window_mode = .Windowed_Resizable, fps_limit = 60, disable_vsync = true},
+// )
 
 // 	k := max(1, int(math.round_f32(f32(k2.get_screen_width()) / fe.SCREEN_WIDTH)))
 // 	k2.set_screen_size(fe.SCREEN_WIDTH * k, fe.SCREEN_HEIGHT * k)

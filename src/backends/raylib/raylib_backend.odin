@@ -54,8 +54,9 @@ _cstr :: proc(s: ^State, text: string) -> cstring {
 _video_init :: proc(data: rawptr, title: string, width, height: int) -> bool {
 	s := (^State)(data)
 	rl.SetTraceLogLevel(.WARNING)
-	rl.SetConfigFlags({.WINDOW_RESIZABLE, .VSYNC_HINT})
+	rl.SetConfigFlags({.WINDOW_RESIZABLE})
 	rl.InitWindow(i32(width), i32(height), _cstr(s, title))
+	rl.SetTargetFPS(60)
 	rl.SetExitKey(.KEY_NULL)
 	if !rl.IsWindowReady() do return false
 	rl.SetWindowMinSize(fe.SCREEN_WIDTH, fe.SCREEN_HEIGHT)
