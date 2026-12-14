@@ -3,7 +3,6 @@
 A Game Boy and Game Boy Color emulator written in Odin. \
 It plays Game Boy and GBC games with sound, and keeps battery saves and the MBC3 clock in `.sav` files.
 
-There's no UI yet. Two backends exist so far, raylib and karl2d. \
 The frontend and backend are separate, so adding another one is not much work.
 
 ![GBC Game](images/gbc.png)
@@ -103,11 +102,3 @@ main :: proc() {
 	vm.arena_destroy(&arena)
 }
 ```
-
-## TODO
-
-1. Add ui
-2. Improve saving with snapshots and allow various save files
-3. Allow for key remapping
-4. Android support???? Since Odin and Karl2d support it
-5. Lots of others 
